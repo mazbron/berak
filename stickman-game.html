@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amazing Stickman Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: linear-gradient(135deg, #1a2a6c, #b21f1f, #1a2a6c);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+        
+        .game-container {
+            position: relative;
+            width: 800px;
+            height: 500px;
+            background-color: rgba(0, 0, 0, 0.7);
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+        
+        canvas {
+            background: linear-gradient(to bottom, #87CEEB, #E0F7FA);
+            display: block;
+        }
+        
+        .ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            font-size: 18px;
+            z-index: 10;
+        }
+        
+        .controls {
+            position: absolute;
+            bottom: 10px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            color: white;
+            font-size: 14px;
+            z-index: 10;
+        }
+        
+        .title {
+            position: absolute;
+            top: 20px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            color: white;
+            font-size: 32px;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+            z-index: 10;
+        }
+        
+        .game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 48px;
+            z-index: 20;
+            display: none;
+        }
+        
+        button {
+            margin-top: 20px;
+            padding: 10px 20px;
+            font-size: 18px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="title">AMAZING STICKMAN ADVENTURE</div>
+        <div class="ui">Score: <span id="score">0</span> | Lives: <span id="lives">3</span></div>
+        <canvas id="gameCanvas" width="800" height="500"></canvas>
+        <div class="controls">
+            Use ARROW KEYS to move and SPACEBAR to jump
+        </div>
+        <div class="game-over" id="gameOver">
+            GAME OVER
+            <button onclick="restartGame()">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // Game variables
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const livesElement = document.getElementById('lives');
+        const gameOverScreen = document.getElementById('gameOver');
+        
+        // Game state
+        let score = 0;
+        let lives = 3;
+        let gameRunning = true;
+        
+        // Stickman properties
+        const stickman = {
+            x: 100,
+            y: 400,
+            width: 20,
+            height: 40,
+            speed: 5,
+            jumping: false,
+            jumpPower: 15,
+            velocityY: 0,
+            gravity: 0.8,
+            direction: 1 // 1 for right, -1 for left
+        };
+        
+        // Platforms
+        const platforms = [
+            { x: 0, y: 480, width: 800, height: 20 }, // Ground
+            { x: 200, y: 400, width: 100, height: 20 },
+            { x: 400, y: 350, width: 100, height: 20 },
+            { x: 600, y: 300, width: 100, height: 20 },
+            { x: 300, y: 250, width: 100, height: 20 },
+            { x: 500, y: 200, width: 100, height: 20 }
+        ];
+        
+        // Collectibles
+        let collectibles = [];
+        for (let i = 0; i < 10; i++) {
+            collectibles.push({
+                x: Math.random() * 700 + 50,
+                y: Math.random() * 300 + 100,
+                radius: 10,
+                collected: false
+            });
+        }
+        
+        // Enemies
+        const enemies = [
+            { x: 300, y: 440, width: 30, height: 30, speed: 2, direction: 1 },
+            { x: 500, y: 310, width: 30, height: 30, speed: 1.5, direction: -1 },
+            { x: 650, y: 260, width: 30, height: 30, speed: 2.5, direction: 1 }
+        ];
+        
+        // Key states
+        const keys = {};
+        
+        // Event listeners for keyboard
+        window.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+        
+        // Draw stickman
+        function drawStickman() {
+            ctx.save();
+            ctx.translate(stickman.x, stickman.y);
+            
+            // Flip the stickman based on direction
+            if (stickman.direction === -1) {
+                ctx.scale(-1, 1);
+            }
+            
+            // Head
+            ctx.beginPath();
+            ctx.arc(0, -25, 10, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFD700';
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            // Body
+            ctx.beginPath();
+            ctx.moveTo(0, -15);
+            ctx.lineTo(0, 15);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            
+            // Arms
+            ctx.beginPath();
+            ctx.moveTo(-10, 0);
+            ctx.lineTo(10, 0);
+            ctx.stroke();
+            
+            // Legs
+            ctx.beginPath();
+            ctx.moveTo(0, 15);
+            ctx.lineTo(-8, 30);
+            ctx.moveTo(0, 15);
+            ctx.lineTo(8, 30);
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+        
+        // Draw platforms
+        function drawPlatforms() {
+            platforms.forEach(platform => {
+                ctx.fillStyle = '#8B4513';
+                ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
+                
+                // Platform top (grass effect)
+                ctx.fillStyle = '#2E8B57';
+                ctx.fillRect(platform.x, platform.y, platform.width, 5);
+            });
+        }
+        
+        // Draw collectibles
+        function drawCollectibles() {
+            collectibles.forEach(collectible => {
+                if (!collectible.collected) {
+                    ctx.beginPath();
+                    ctx.arc(collectible.x, collectible.y, collectible.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = '#FFD700';
+                    ctx.fill();
+                    ctx.strokeStyle = '#FFA500';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    
+                    // Shine effect
+                    ctx.beginPath();
+                    ctx.arc(collectible.x - 3, collectible.y - 3, 3, 0, Math.PI * 2);
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fill();
+                }
+            });
+        }
+        
+        // Draw enemies
+        function drawEnemies() {
+            enemies.forEach(enemy => {
+                ctx.fillStyle = '#FF0000';
+                ctx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
+                
+                // Enemy eyes
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(enemy.x + 8, enemy.y + 10, 3, 0, Math.PI * 2);
+                ctx.arc(enemy.x + 22, enemy.y + 10, 3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Enemy mouth
+                ctx.beginPath();
+                ctx.arc(enemy.x + 15, enemy.y + 20, 5, 0, Math.PI);
+                ctx.stroke();
+            });
+        }
+        
+        // Draw clouds
+        function drawClouds() {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            drawCloud(100, 80, 30);
+            drawCloud(300, 50, 40);
+            drawCloud(500, 70, 35);
+            drawCloud(700, 60, 25);
+        }
+        
+        function drawCloud(x, y, size) {
+            ctx.beginPath();
+            ctx.arc(x, y, size, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.8, y - size * 0.2, size * 0.8, 0, Math.PI * 2);
+            ctx.arc(x + size * 1.5, y, size * 0.9, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.8, y + size * 0.2, size * 0.7, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // Update stickman position
+        function updateStickman() {
+            // Horizontal movement
+            if (keys['ArrowLeft'] || keys['a']) {
+                stickman.x -= stickman.speed;
+                stickman.direction = -1;
+            }
+            if (keys['ArrowRight'] || keys['d']) {
+                stickman.x += stickman.speed;
+                stickman.direction = 1;
+            }
+            
+            // Jumping
+            if ((keys[' '] || keys['ArrowUp'] || keys['w']) && !stickman.jumping) {
+                stickman.jumping = true;
+                stickman.velocityY = -stickman.jumpPower;
+            }
+            
+            // Apply gravity
+            stickman.velocityY += stickman.gravity;
+            stickman.y += stickman.velocityY;
+            
+            // Check platform collisions
+            let onPlatform = false;
+            for (const platform of platforms) {
+                if (
+                    stickman.x + stickman.width/2 > platform.x &&
+                    stickman.x - stickman.width/2 < platform.x + platform.width &&
+                    stickman.y + stickman.height > platform.y &&
+                    stickman.y + stickman.height < platform.y + platform.height &&
+                    stickman.velocityY > 0
+                ) {
+                    stickman.y = platform.y - stickman.height;
+                    stickman.velocityY = 0;
+                    stickman.jumping = false;
+                    onPlatform = true;
+                }
+            }
+            
+            // Boundary checks
+            if (stickman.x < stickman.width/2) stickman.x = stickman.width/2;
+            if (stickman.x > canvas.width - stickman.width/2) stickman.x = canvas.width - stickman.width/2;
+            if (stickman.y > canvas.height - stickman.height) {
+                stickman.y = canvas.height - stickman.height;
+                stickman.velocityY = 0;
+                stickman.jumping = false;
+            }
+            
+            // Check if fell off the screen
+            if (stickman.y > canvas.height) {
+                loseLife();
+            }
+        }
+        
+        // Update enemies
+        function updateEnemies() {
+            enemies.forEach(enemy => {
+                enemy.x += enemy.speed * enemy.direction;
+                
+                // Reverse direction if hitting boundary
+                if (enemy.x <= 0 || enemy.x + enemy.width >= canvas.width) {
+                    enemy.direction *= -1;
+                }
+                
+                // Check collision with stickman
+                if (
+                    stickman.x - stickman.width/2 < enemy.x + enemy.width &&
+                    stickman.x + stickman.width/2 > enemy.x &&
+                    stickman.y - stickman.height < enemy.y + enemy.height &&
+                    stickman.y > enemy.y
+                ) {
+                    loseLife();
+                }
+            });
+        }
+        
+        // Check collectible collisions
+        function checkCollectibleCollisions() {
+            collectibles.forEach(collectible => {
+                if (!collectible.collected) {
+                    const dx = stickman.x - collectible.x;
+                    const dy = stickman.y - collectible.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance < stickman.width/2 + collectible.radius) {
+                        collectible.collected = true;
+                        score += 10;
+                        scoreElement.textContent = score;
+                        
+                        // Add new collectible when one is collected
+                        setTimeout(() => {
+                            collectibles.push({
+                                x: Math.random() * 700 + 50,
+                                y: Math.random() * 300 + 100,
+                                radius: 10,
+                                collected: false
+                            });
+                        }, 2000);
+                    }
+                }
+            });
+        }
+        
+        // Lose a life
+        function loseLife() {
+            lives--;
+            livesElement.textContent = lives;
+            
+            if (lives <= 0) {
+                gameOver();
+            } else {
+                // Reset position
+                stickman.x = 100;
+                stickman.y = 400;
+                stickman.velocityY = 0;
+            }
+        }
+        
+        // Game over
+        function gameOver() {
+            gameRunning = false;
+            gameOverScreen.style.display = 'flex';
+        }
+        
+        // Restart game
+        function restartGame() {
+            score = 0;
+            lives = 3;
+            gameRunning = true;
+            
+            stickman.x = 100;
+            stickman.y = 400;
+            stickman.velocityY = 0;
+            stickman.jumping = false;
+            
+            collectibles = [];
+            for (let i = 0; i < 10; i++) {
+                collectibles.push({
+                    x: Math.random() * 700 + 50,
+                    y: Math.random() * 300 + 100,
+                    radius: 10,
+                    collected: false
+                });
+            }
+            
+            scoreElement.textContent = score;
+            livesElement.textContent = lives;
+            gameOverScreen.style.display = 'none';
+        }
+        
+        // Main game loop
+        function gameLoop() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if (gameRunning) {
+                updateStickman();
+                updateEnemies();
+                checkCollectibleCollisions();
+            }
+            
+            // Draw background elements
+            drawClouds();
+            drawPlatforms();
+            drawCollectibles();
+            drawEnemies();
+            drawStickman();
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // Start the game
+        gameLoop();
+    </script>
+</body>
+</html>
